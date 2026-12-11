@@ -1,0 +1,4 @@
+ml_split,rows,eligible_boardings,eligible_occupancy,eligible_crowding,positive_crowding,positive_rate_pct,neg_to_pos_ratio
+train,2339252,2186282,2030829,2030829,3905,0.1923,519.1
+validation,618390,558166,511982,511982,1449,0.283,352.3
+test,627515,559008,512190,512190,2098,0.4096,243.1

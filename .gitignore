@@ -1,0 +1,9 @@
+# Large datasets and trained model binaries are not stored in this repo.
+# Download them from the Google Drive folders linked in README.md.
+*.parquet
+ml/
+dashboard/
+*.joblib
+*.cbm
+*.zip
+*.mp4

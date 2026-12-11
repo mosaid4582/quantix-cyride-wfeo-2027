@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyRide Smart Transit Analytics — WFEO Hackathon</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .navbar {
+            background: linear-gradient(135deg, #102a43 0%, #1e4e8c 100%);
+        }
+        .sidebar {
+            background-color: #ffffff;
+            min-height: calc(100vh - 56px);
+            box-shadow: 2px 0 6px rgba(0, 0, 0, 0.05);
+        }
+        .sidebar .nav-link {
+            color: #334e68;
+            font-weight: 500;
+            padding: 11px 16px;
+            border-radius: 6px;
+            margin: 4px 10px;
+            cursor: pointer;
+        }
+        .sidebar .nav-link.active {
+            background-color: #e6effa;
+            color: #102a43;
+            font-weight: 600;
+        }
+        .sidebar .nav-link:hover {
+            background-color: #f0f4f8;
+        }
+        .card-stat {
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 4px 8px rgba(16, 42, 67, 0.05);
+            transition: transform 0.2s;
+        }
+        .card-stat:hover {
+            transform: translateY(-2px);
+        }
+        .section-panel {
+            display: none;
+        }
+        .section-panel.active {
+            display: block;
+        }
+        .chart-box {
+            position: relative;
+            height: 300px;
+        }
+        .ml-img {
+            max-width: 100%;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand d-flex align-items-center" href="#">
+                <strong class="ms-2">CyRide Smart Transit Analytics</strong>
+            </a>
+            <span class="navbar-text text-white-50">WFEO World Engineering Day Hackathon — Challenge 3</span>
+        </div>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row">
+            <nav class="col-md-3 col-lg-2 sidebar py-3 px-0">
+                <div class="nav flex-column nav-pills" id="sidebar-nav">
+                    <a class="nav-link active" data-section="overview" href="#" onclick="showSection('overview', this); return false;">Overview</a>
+                    <a class="nav-link" data-section="hotspots" href="#" onclick="showSection('hotspots', this); return false;">Crowding Hotspots</a>
+                    <a class="nav-link" data-section="predictions" href="#" onclick="showSection('predictions', this); return false;">Crowding Predictions</a>
+                    <a class="nav-link" data-section="forecast" href="#" onclick="showSection('forecast', this); return false;">Passenger Forecast</a>
+                    <a class="nav-link" data-section="dispatch" href="#" onclick="showSection('dispatch', this); return false;">Dispatch Relief Planner</a>
+                    <a class="nav-link" data-section="benchmarks" href="#" onclick="showSection('benchmarks', this); return false;">ML Benchmarks &amp; SHAP</a>
+                    <a class="nav-link" data-section="about" href="#" onclick="showSection('about', this); return false;">About Solution</a>
+                </div>
+            </nav>
+
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
+
+                <div id="api-error-banner" class="alert alert-danger d-none" role="alert">
+                    <strong>Backend API not reachable:</strong> Start the FastAPI server from <code>backend/</code> with
+                    <code>uvicorn main:app --reload</code>, then refresh this page.
+                </div>
+
+                <!-- OVERVIEW -->
+                <div id="section-overview" class="section-panel active">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h2 class="mb-0">Network Overview</h2>
+                        <span id="overview-window" class="badge bg-light text-dark border px-3 py-2">Test Window: --</span>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-3">
+                            <div class="card card-stat bg-white p-3 border-start border-primary border-4">
+                                <h6 class="text-muted text-uppercase small">Top Hotspots</h6>
+                                <h2 id="stat-hotspots" class="my-2">--</h2>
+                                <p class="text-muted small mb-0">High-risk route/stop/hour slots</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card card-stat bg-white p-3 border-start border-danger border-4">
+                                <h6 class="text-muted text-uppercase small">Mean Risk Score</h6>
+                                <h2 id="stat-avg-risk" class="my-2">--</h2>
+                                <p class="text-muted small mb-0">Full test-set average probability</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card card-stat bg-white p-3 border-start border-warning border-4">
+                                <h6 class="text-muted text-uppercase small">Predicted Alerts</h6>
+                                <h2 id="stat-alerts" class="my-2">--</h2>
+                                <p id="stat-flagged-rate" class="text-muted small mb-0">Flagged hours (--%)</p>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="card card-stat bg-white p-3 border-start border-success border-4">
+                                <h6 class="text-muted text-uppercase small">Evaluated Stop-Hours</h6>
+                                <h2 id="stat-sampled" class="my-2">--</h2>
+                                <p id="stat-tp-note" class="text-muted small mb-0">True crowding caught: --</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-4 mb-4">
+                        <div class="col-lg-8">
+                            <div class="card p-4 border-0 shadow-sm h-100">
+                                <h5>Hourly Crowding Trend (00:00 – 23:00)</h5>
+                                <p class="text-muted small mb-3">Mean crowding risk score and flagged alert volume across all test observations by hour of day.</p>
+                                <div class="chart-box">
+                                    <canvas id="overviewChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-4">
+                            <div class="card p-4 border-0 shadow-sm h-100">
+                                <h5>Alert Breakdown</h5>
+                                <p class="text-muted small mb-3">Classification outcome distribution across the full Jan–Mar 2023 test set.</p>
+                                <div class="chart-box d-flex justify-content-center align-items-center">
+                                    <canvas id="overviewPie"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card p-4 border-0 shadow-sm">
+                        <h5>Most Congested Routes (Predicted Alerts)</h5>
+                        <div class="chart-box" style="height: 260px;">
+                            <canvas id="topRoutesChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- HOTSPOTS -->
+                <div id="section-hotspots" class="section-panel">
+                    <h2 class="mb-4">Top 100 Crowding Hotspots</h2>
+                    <div class="card border-0 shadow-sm p-4">
+                        <div class="row g-3 mb-3 align-items-center">
+                            <div class="col-md-6">
+                                <input type="text" id="hotspotsSearch" class="form-control" placeholder="Search by Route ID, Route Name, or Stop ID..." oninput="filterHotspots()">
+                            </div>
+                            <div class="col-md-6 text-md-end text-muted small">
+                                Showing <span id="hotspotsCount">0</span> hotspots
+                            </div>
+                        </div>
+                        <div class="table-responsive" style="max-height: 520px;">
+                            <table class="table table-hover align-middle">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Route ID</th>
+                                        <th>Route Name</th>
+                                        <th>Stop ID</th>
+                                        <th>Hour</th>
+                                        <th>Observed Hours</th>
+                                        <th>Mean Risk Score</th>
+                                        <th>Predicted Alerts</th>
+                                        <th>Actual Crowding Hours</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hotspotsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CROWDING PREDICTIONS -->
+                <div id="section-predictions" class="section-panel">
+                    <h2 class="mb-4">Crowding Risk Predictions</h2>
+                    <div class="card border-0 shadow-sm p-4 mb-4">
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Filter Route</label>
+                                <select id="filter-pred-route" class="form-select" onchange="onRouteChange('pred')"></select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Filter Stop</label>
+                                <select id="filter-pred-stop" class="form-select" onchange="loadPredictions()"></select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Filter Hour (0–23)</label>
+                                <input type="number" id="filter-pred-hour" class="form-control" min="0" max="23" placeholder="e.g. 9" oninput="loadPredictions()">
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end">
+                                <button class="btn btn-outline-secondary w-100" onclick="resetPredictionFilters()">Reset Filters</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-lg-7">
+                            <div class="card border-0 shadow-sm p-4 mb-4">
+                                <h5>Chronological Risk Timeline (Sorted by Timestamp)</h5>
+                                <div class="chart-box">
+                                    <canvas id="predChart"></canvas>
+                                </div>
+                            </div>
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>24-Hour Aggregated Risk Profile</h5>
+                                <div class="chart-box" style="height: 240px;">
+                                    <canvas id="predHourlyChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-5">
+                            <div class="card border-0 shadow-sm p-4 h-100">
+                                <h5>Prediction Records (Chronological)</h5>
+                                <div class="table-responsive" style="max-height: 580px;">
+                                    <table class="table table-sm table-striped align-middle">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th>Timestamp</th>
+                                                <th>Route / Stop</th>
+                                                <th>Risk</th>
+                                                <th>Alert</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="predTableBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASSENGER FORECAST -->
+                <div id="section-forecast" class="section-panel">
+                    <h2 class="mb-4">Passenger Boarding Forecast</h2>
+                    <div class="card border-0 shadow-sm p-4 mb-4">
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Filter Route</label>
+                                <select id="filter-fore-route" class="form-select" onchange="onRouteChange('fore')"></select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Filter Stop</label>
+                                <select id="filter-fore-stop" class="form-select" onchange="loadForecast()"></select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Filter Hour (0–23)</label>
+                                <input type="number" id="filter-fore-hour" class="form-control" min="0" max="23" placeholder="e.g. 17" oninput="loadForecast()">
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end">
+                                <button class="btn btn-outline-secondary w-100" onclick="resetForecastFilters()">Reset Filters</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-lg-7">
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>Actual vs. Predicted Boardings (Chronological)</h5>
+                                <div class="chart-box" style="height: 340px;">
+                                    <canvas id="forecastChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-5">
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>24-Hour Mean Demand Profile</h5>
+                                <div class="chart-box" style="height: 340px;">
+                                    <canvas id="forecastHourlyChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DISPATCH RELIEF PLANNER -->
+                <div id="section-dispatch" class="section-panel">
+                    <h2 class="mb-4">Dispatch Capacity Relief Planner</h2>
+                    <div class="card border-0 shadow-sm p-4 mb-4">
+                        <p class="text-muted mb-3">
+                            Select any route, stop, and hour (or click <strong>Plan Relief</strong> from the Hotspots table) to evaluate how adding extra trips relieves predicted passenger load per bus.
+                        </p>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Hotspot Preset</label>
+                                <select id="dispatch-hotspot-preset" class="form-select" onchange="applyHotspotPreset()"></select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Route ID</label>
+                                <input type="text" id="dispatch-route" class="form-control" value="940">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Stop ID</label>
+                                <input type="text" id="dispatch-stop" class="form-control" value="5108487">
+                            </div>
+                            <div class="col-md-1">
+                                <label class="form-label">Hour</label>
+                                <input type="number" id="dispatch-hour" class="form-control" min="0" max="23" value="9">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Current Trips/Hr</label>
+                                <input type="number" id="dispatch-base-trips" class="form-control" min="0.5" max="20" step="0.5" value="2">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">Extra Trips/Hr</label>
+                                <input type="number" id="dispatch-extra-trips" class="form-control" min="0.5" max="10" step="0.5" value="1">
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <button class="btn btn-primary" onclick="runDispatchRelief()">Calculate Capacity Relief</button>
+                        </div>
+                    </div>
+                    <div id="dispatch-result" class="card border-0 shadow-sm p-4 d-none"></div>
+                </div>
+
+                <!-- ML BENCHMARKS & EXPLAINABILITY -->
+                <div id="section-benchmarks" class="section-panel">
+                    <h2 class="mb-4">ML Benchmarks &amp; Explainability</h2>
+                    <div class="row g-4 mb-4">
+                        <div class="col-12">
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>Task A — Peak-Hour Crowding Classification (&ge;85% Occupancy)</h5>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Model</th>
+                                                <th>Threshold</th>
+                                                <th>Val PR-AUC</th>
+                                                <th>Test PR-AUC</th>
+                                                <th>Test ROC-AUC</th>
+                                                <th>Test Precision</th>
+                                                <th>Test Recall</th>
+                                                <th>Test F1</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="crowdingBenchBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>Task B — Hourly Boardings Forecasting (Tweedie Regression)</h5>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Model</th>
+                                                <th>Val MAE</th>
+                                                <th>Test MAE</th>
+                                                <th>Test RMSE</th>
+                                                <th>Test RMSLE</th>
+                                                <th>Test Peak MAE</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="boardingsBenchBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-4">
+                        <div class="col-lg-6">
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>Test Precision-Recall Curves</h5>
+                                <img id="prCurvesImg" class="ml-img" alt="Test Precision-Recall Curves">
+                            </div>
+                        </div>
+                        <div class="col-lg-6">
+                            <div class="card border-0 shadow-sm p-4">
+                                <h5>SHAP Global Feature Importance</h5>
+                                <img id="shapImg" class="ml-img" alt="SHAP Summary Plot">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ABOUT -->
+                <div id="section-about" class="section-panel">
+                    <h2 class="mb-4">About the Solution</h2>
+                    <div class="card border-0 shadow-sm p-4">
+                        <h4>CyRide Smart Transit Analytics — WFEO Challenge 3</h4>
+                        <p>
+                            Public bus networks experience sharp, localized crowding spikes during university peak hours while overall network occupancy remains sparse.
+                            This platform combines two leakage-free gradient-boosted ML pipelines trained on 18 months of CyRide operations in Ames, Iowa (Oct 2021 – Mar 2023):
+                        </p>
+                        <ul>
+                            <li><strong>Peak-Hour Crowding Risk Classifier:</strong> A validation-tuned <code>GBDT_Blend</code> (<code>0.2 × LightGBM + 0.8 × XGBoost</code>) across 3.05M eligible stop-hours achieving <strong>0.1858 Test PR-AUC</strong> (45.3× over the 0.0041 no-skill baseline) and <strong>0.9611 ROC-AUC</strong>.</li>
+                            <li><strong>Hourly Boardings Forecaster:</strong> A <code>LightGBM_Tweedie</code> regressor across 3.30M eligible stop-hours handling zero-inflated passenger counts, achieving <strong>0.954 Test MAE</strong> (-23.9% vs. 28-day historical average) and <strong>-36.1% RMSE</strong>.</li>
+                            <li><strong>Operational Dispatch Support:</strong> Translates model predictions into actionable Top-100 Hotspots, 24-hour demand profiles, and schedule capacity-relief estimates for transit planners.</li>
+                        </ul>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.protocol.startsWith("http")
+            ? window.location.origin
+            : "http://127.0.0.1:8000";
+
+        const charts = {};
+        let allHotspots = [];
+        let routesList = [];
+
+        function showSection(sectionId, linkEl) {
+            document.querySelectorAll('.section-panel').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('#sidebar-nav .nav-link').forEach(el => el.classList.remove('active'));
+
+            document.getElementById(`section-${sectionId}`).classList.add('active');
+            const targetLink = linkEl || document.querySelector(`#sidebar-nav .nav-link[data-section="${sectionId}"]`);
+            if (targetLink) targetLink.classList.add('active');
+        }
+
+        function renderChart(key, canvasId, config) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if (charts[key]) charts[key].destroy();
+            charts[key] = new Chart(ctx, config);
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await Promise.all([
+                    loadMetadata(),
+                    loadOverviewStats(),
+                    loadHotspots(),
+                    loadBenchmarks()
+                ]);
+                await Promise.all([
+                    loadPredictions(),
+                    loadForecast()
+                ]);
+            } catch (err) {
+                console.error(err);
+                document.getElementById('api-error-banner').classList.remove('d-none');
+            }
+        });
+
+        async function fetchJson(path, options = undefined) {
+            const res = await fetch(`${API_BASE}${path}`, options);
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status} on ${path}`);
+            }
+            return res.json();
+        }
+
+        async function loadMetadata(routeFilter = '', targetPrefix = null) {
+            const query = routeFilter ? `?route=${encodeURIComponent(routeFilter)}` : '';
+            const data = await fetchJson(`/meta-options${query}`);
+
+            if (!targetPrefix) {
+                routesList = data.routes || [];
+                const routeSelects = [
+                    document.getElementById('filter-pred-route'),
+                    document.getElementById('filter-fore-route')
+                ];
+                routeSelects.forEach(select => {
+                    select.innerHTML = '<option value="">-- All Routes --</option>';
+                    routesList.forEach(r => {
+                        select.innerHTML += `<option value="${escapeHtml(r.route_id)}">${escapeHtml(r.route_id)} — ${escapeHtml(r.route_name)}</option>`;
+                    });
+                });
+            }
+
+            const stopSelects = targetPrefix
+                ? [document.getElementById(`filter-${targetPrefix}-stop`)]
+                : [document.getElementById('filter-pred-stop'), document.getElementById('filter-fore-stop')];
+
+            stopSelects.forEach(select => {
+                const prev = select.value;
+                select.innerHTML = '<option value="">-- All Stops --</option>';
+                (data.stops || []).forEach(s => {
+                    select.innerHTML += `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`;
+                });
+                if ([...select.options].some(o => o.value === prev)) {
+                    select.value = prev;
+                }
+            });
+        }
+
+        async function onRouteChange(prefix) {
+            const route = document.getElementById(`filter-${prefix}-route`).value;
+            await loadMetadata(route, prefix);
+            if (prefix === 'pred') {
+                await loadPredictions();
+            } else {
+                await loadForecast();
+            }
+        }
+
+        async function loadOverviewStats() {
+            const stats = await fetchJson('/overview-stats');
+
+            document.getElementById('overview-window').innerText =
+                `Test Window: ${stats.date_range.start} to ${stats.date_range.end}`;
+            document.getElementById('stat-hotspots').innerText = stats.total_hotspots.toLocaleString();
+            document.getElementById('stat-avg-risk').innerText = stats.mean_risk_score.toFixed(4);
+            document.getElementById('stat-alerts').innerText = stats.predicted_alerts.toLocaleString();
+            document.getElementById('stat-flagged-rate').innerText = `Flagged hours (${stats.flagged_rate_pct}%)`;
+            document.getElementById('stat-sampled').innerText = stats.total_crowding_observations.toLocaleString();
+            document.getElementById('stat-tp-note').innerText =
+                `True crowding caught: ${stats.true_positives_caught.toLocaleString()} / ${stats.actual_crowding_events.toLocaleString()}`;
+
+            const hourly = stats.hourly_trend || [];
+            renderChart('overviewChart', 'overviewChart', {
+                type: 'bar',
+                data: {
+                    labels: hourly.map(h => `${String(Math.round(h.local_hour)).padStart(2, '0')}:00`),
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Mean Risk Score',
+                            data: hourly.map(h => h.mean_risk_score),
+                            borderColor: '#d64545',
+                            backgroundColor: 'rgba(214, 69, 69, 0.15)',
+                            yAxisID: 'yRisk',
+                            tension: 0.3
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Predicted Alerts',
+                            data: hourly.map(h => h.predicted_alerts),
+                            backgroundColor: 'rgba(30, 78, 140, 0.72)',
+                            yAxisID: 'yAlerts'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        yRisk: { type: 'linear', position: 'left', title: { display: true, text: 'Mean Risk Score' } },
+                        yAlerts: { type: 'linear', position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Predicted Alerts' } }
+                    }
+                }
+            });
+
+            renderChart('overviewPie', 'overviewPie', {
+                type: 'doughnut',
+                data: {
+                    labels: ['True Positives Caught', 'False Alarms (FP)', 'Missed Crowding (FN)'],
+                    datasets: [{
+                        data: [stats.true_positives_caught, stats.false_positives, stats.false_negatives],
+                        backgroundColor: ['#27ab83', '#f0b429', '#d64545']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+
+            const topRoutes = stats.top_routes || [];
+            renderChart('topRoutesChart', 'topRoutesChart', {
+                type: 'bar',
+                data: {
+                    labels: topRoutes.map(r => `${r.route_id} (${r.route_name})`),
+                    datasets: [{
+                        label: 'Predicted Crowding Alerts',
+                        data: topRoutes.map(r => r.predicted_alerts),
+                        backgroundColor: 'rgba(214, 69, 69, 0.78)'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+
+        async function loadHotspots() {
+            allHotspots = await fetchJson('/hotspots');
+            renderHotspots(allHotspots);
+
+            const presetSelect = document.getElementById('dispatch-hotspot-preset');
+            presetSelect.innerHTML = '<option value="">-- Select Top Hotspot --</option>';
+            allHotspots.slice(0, 30).forEach((h, idx) => {
+                presetSelect.innerHTML += `<option value="${idx}">#${idx + 1}: ${escapeHtml(h.route_id)} (${escapeHtml(h.route_name)}) | Stop ${escapeHtml(h.stop_id)} @ ${h.local_hour}:00</option>`;
+            });
+        }
+
+        function renderHotspots(data) {
+            const tbody = document.getElementById('hotspotsTableBody');
+            document.getElementById('hotspotsCount').innerText = data.length;
+            tbody.innerHTML = data.map(h => `
+                <tr>
+                    <td><strong>${escapeHtml(h.route_id)}</strong></td>
+                    <td>${escapeHtml(h.route_name)}</td>
+                    <td>${escapeHtml(h.stop_id)}</td>
+                    <td>${String(Math.round(h.local_hour)).padStart(2, '0')}:00</td>
+                    <td>${h.hours_observed}</td>
+                    <td><span class="badge bg-danger">${Number(h.mean_risk_score).toFixed(4)}</span></td>
+                    <td>${h.predicted_alerts}</td>
+                    <td>${h.actual_crowding_hours}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary"
+                            onclick="jumpToDispatch('${escapeHtml(h.route_id)}', '${escapeHtml(h.stop_id)}', ${Number(h.local_hour)})">
+                            Plan Relief
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function filterHotspots() {
+            const query = document.getElementById('hotspotsSearch').value.trim().toLowerCase();
+            const filtered = allHotspots.filter(h =>
+                String(h.route_id ?? '').toLowerCase().includes(query) ||
+                String(h.stop_id ?? '').toLowerCase().includes(query) ||
+                String(h.route_name ?? '').toLowerCase().includes(query)
+            );
+            renderHotspots(filtered);
+        }
+
+        function jumpToDispatch(routeId, stopId, hour) {
+            document.getElementById('dispatch-route').value = routeId;
+            document.getElementById('dispatch-stop').value = stopId;
+            document.getElementById('dispatch-hour').value = hour;
+            showSection('dispatch');
+            runDispatchRelief();
+        }
+
+        function applyHotspotPreset() {
+            const idx = document.getElementById('dispatch-hotspot-preset').value;
+            if (idx === '') return;
+            const h = allHotspots[Number(idx)];
+            if (!h) return;
+            document.getElementById('dispatch-route').value = h.route_id;
+            document.getElementById('dispatch-stop').value = h.stop_id;
+            document.getElementById('dispatch-hour').value = h.local_hour;
+            runDispatchRelief();
+        }
+
+        async function runDispatchRelief() {
+            const box = document.getElementById('dispatch-result');
+            const payload = {
+                route_id: document.getElementById('dispatch-route').value.trim(),
+                stop_id: document.getElementById('dispatch-stop').value.trim(),
+                local_hour: Number(document.getElementById('dispatch-hour').value),
+                baseline_trips_per_hour: Number(document.getElementById('dispatch-base-trips').value),
+                extra_trips_per_hour: Number(document.getElementById('dispatch-extra-trips').value)
+            };
+            try {
+                const res = await fetchJson('/dispatch-relief', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                box.classList.remove('d-none');
+                box.innerHTML = `
+                    <h5>Route ${escapeHtml(res.route_id)} (${escapeHtml(res.route_name)}) — Stop ${escapeHtml(res.stop_id)} at ${String(Math.round(res.local_hour)).padStart(2, '0')}:00</h5>
+                    <div class="row g-3 my-2">
+                        <div class="col-md-3">
+                            <div class="p-3 bg-light rounded">
+                                <div class="small text-muted">Observed Mean Risk</div>
+                                <div class="fs-4 fw-bold text-danger">${res.mean_risk_score}</div>
+                                <div class="small text-muted">${res.predicted_alerts} alerts / ${res.hours_observed} hrs</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="p-3 bg-light rounded">
+                                <div class="small text-muted">Predicted Demand / Hr</div>
+                                <div class="fs-4 fw-bold">${res.mean_predicted_boardings_per_hour} pax</div>
+                                <div class="small text-muted">Actual avg: ${res.mean_actual_boardings_per_hour} pax</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="p-3 bg-light rounded">
+                                <div class="small text-muted">Scheduled Headway</div>
+                                <div class="fs-4 fw-bold text-primary">${res.headway_before_min}m &rarr; ${res.headway_after_min}m</div>
+                                <div class="small text-muted">${res.baseline_trips_per_hour} &rarr; ${res.proposed_trips_per_hour} trips/hr</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="p-3 bg-light rounded">
+                                <div class="small text-muted">Per-Vehicle Load Reduction</div>
+                                <div class="fs-4 fw-bold text-success">-${res.per_vehicle_load_reduction_pct}%</div>
+                                <div class="small text-muted">${res.estimated_boardings_per_trip_before} &rarr; ${res.estimated_boardings_per_trip_after} pax/bus</div>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="small text-muted mb-0">${escapeHtml(res.note)}</p>
+                `;
+            } catch (err) {
+                box.classList.remove('d-none');
+                box.innerHTML = `<div class="text-danger">No test observations found for Route ${escapeHtml(payload.route_id)}, Stop ${escapeHtml(payload.stop_id)} at hour ${payload.local_hour}.</div>`;
+            }
+        }
+
+        function buildFilterParams(prefix) {
+            const params = new URLSearchParams();
+            const route = document.getElementById(`filter-${prefix}-route`).value;
+            const stop = document.getElementById(`filter-${prefix}-stop`).value;
+            const hour = document.getElementById(`filter-${prefix}-hour`).value;
+            if (route) params.set('route', route);
+            if (stop) params.set('stop', stop);
+            if (hour !== '') params.set('hour', hour);
+            return params;
+        }
+
+        async function loadPredictions() {
+            const params = buildFilterParams('pred');
+            const qs = params.toString() ? `?${params.toString()}` : '';
+            const hourlyParams = new URLSearchParams();
+            if (params.get('route')) hourlyParams.set('route', params.get('route'));
+            if (params.get('stop')) hourlyParams.set('stop', params.get('stop'));
+            const hourlyQs = hourlyParams.toString() ? `?${hourlyParams.toString()}` : '';
+
+            const [data, profile] = await Promise.all([
+                fetchJson(`/crowding-predictions${qs}`),
+                fetchJson(`/hourly-profile${hourlyQs}`)
+            ]);
+
+            const tbody = document.getElementById('predTableBody');
+            tbody.innerHTML = data.slice(0, 60).map(p => `
+                <tr>
+                    <td class="small">${escapeHtml(p.hour_start)}</td>
+                    <td class="small">${escapeHtml(p.route_id)} / ${escapeHtml(p.stop_id)}</td>
+                    <td>${Number(p.crowding_risk_score).toFixed(4)}</td>
+                    <td><span class="badge bg-${p.predicted_alert ? 'danger' : 'success'}">${p.predicted_alert ? 'Alert' : 'Normal'}</span></td>
+                </tr>
+            `).join('');
+
+            const series = data.slice(0, 40);
+            renderChart('predChart', 'predChart', {
+                type: 'line',
+                data: {
+                    labels: series.map(p => p.hour_start),
+                    datasets: [{
+                        label: 'Crowding Risk Score',
+                        data: series.map(p => p.crowding_risk_score),
+                        borderColor: '#1e4e8c',
+                        backgroundColor: 'rgba(30, 78, 140, 0.12)',
+                        fill: true,
+                        tension: 0.25
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            const hData = profile.crowding_hourly || [];
+            renderChart('predHourlyChart', 'predHourlyChart', {
+                type: 'bar',
+                data: {
+                    labels: hData.map(h => `${String(Math.round(h.local_hour)).padStart(2, '0')}:00`),
+                    datasets: [{
+                        label: 'Mean Risk Score by Hour',
+                        data: hData.map(h => h.mean_risk_score),
+                        backgroundColor: 'rgba(214, 69, 69, 0.72)'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        async function loadForecast() {
+            const params = buildFilterParams('fore');
+            const qs = params.toString() ? `?${params.toString()}` : '';
+            const hourlyParams = new URLSearchParams();
+            if (params.get('route')) hourlyParams.set('route', params.get('route'));
+            if (params.get('stop')) hourlyParams.set('stop', params.get('stop'));
+            const hourlyQs = hourlyParams.toString() ? `?${hourlyParams.toString()}` : '';
+
+            const [data, profile] = await Promise.all([
+                fetchJson(`/boardings-forecast${qs}`),
+                fetchJson(`/hourly-profile${hourlyQs}`)
+            ]);
+
+            const series = data.slice(0, 40);
+            renderChart('forecastChart', 'forecastChart', {
+                type: 'line',
+                data: {
+                    labels: series.map(d => d.hour_start),
+                    datasets: [
+                        {
+                            label: 'Actual Boardings',
+                            data: series.map(d => d.actual_boardings),
+                            borderColor: '#27ab83',
+                            fill: false,
+                            tension: 0.25
+                        },
+                        {
+                            label: 'Predicted Boardings',
+                            data: series.map(d => d.predicted_boardings),
+                            borderColor: '#7c3aed',
+                            fill: false,
+                            tension: 0.25
+                        }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            const hData = profile.boardings_hourly || [];
+            renderChart('forecastHourlyChart', 'forecastHourlyChart', {
+                type: 'line',
+                data: {
+                    labels: hData.map(h => `${String(Math.round(h.local_hour)).padStart(2, '0')}:00`),
+                    datasets: [
+                        {
+                            label: 'Mean Actual Boardings',
+                            data: hData.map(h => h.mean_actual_boardings),
+                            borderColor: '#27ab83',
+                            fill: false,
+                            tension: 0.25
+                        },
+                        {
+                            label: 'Mean Predicted Boardings',
+                            data: hData.map(h => h.mean_predicted_boardings),
+                            borderColor: '#7c3aed',
+                            fill: false,
+                            tension: 0.25
+                        }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        async function loadBenchmarks() {
+            const bench = await fetchJson('/model-benchmarks');
+
+            document.getElementById('crowdingBenchBody').innerHTML = (bench.crowding_comparison || []).map(row => `
+                <tr>
+                    <td><strong>${escapeHtml(row.model)}</strong></td>
+                    <td>${Number(row.threshold).toFixed(4)}</td>
+                    <td>${Number(row.val_pr_auc).toFixed(4)}</td>
+                    <td>${Number(row.test_pr_auc).toFixed(4)}</td>
+                    <td>${Number(row.test_roc_auc).toFixed(4)}</td>
+                    <td>${(Number(row.test_precision) * 100).toFixed(1)}%</td>
+                    <td>${(Number(row.test_recall) * 100).toFixed(1)}%</td>
+                    <td>${Number(row.test_f1).toFixed(4)}</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('boardingsBenchBody').innerHTML = (bench.boardings_comparison || []).map(row => `
+                <tr>
+                    <td><strong>${escapeHtml(row.model)}</strong></td>
+                    <td>${Number(row.val_mae).toFixed(4)}</td>
+                    <td>${Number(row.test_mae).toFixed(4)}</td>
+                    <td>${Number(row.test_rmse).toFixed(4)}</td>
+                    <td>${Number(row.test_rmsle).toFixed(4)}</td>
+                    <td>${Number(row.test_peak_mae).toFixed(4)}</td>
+                </tr>
+            `).join('');
+
+            document.getElementById('prCurvesImg').src = `${API_BASE}${bench.assets.pr_curves}`;
+            document.getElementById('shapImg').src = `${API_BASE}${bench.assets.shap_summary}`;
+        }
+
+        async function resetPredictionFilters() {
+            document.getElementById('filter-pred-route').value = '';
+            document.getElementById('filter-pred-hour').value = '';
+            await loadMetadata('', 'pred');
+            document.getElementById('filter-pred-stop').value = '';
+            await loadPredictions();
+        }
+
+        async function resetForecastFilters() {
+            document.getElementById('filter-fore-route').value = '';
+            document.getElementById('filter-fore-hour').value = '';
+            await loadMetadata('', 'fore');
+            document.getElementById('filter-fore-stop').value = '';
+            await loadForecast();
+        }
+    </script>
+</body>
+</html>

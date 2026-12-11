@@ -1,0 +1,29 @@
+SMART TRANSPORTATION ANALYTICS DASHBOARD WFEO 2027 Hackathon -
+Sustainable Transport Engineering
+
+PUBLIC DASHBOARD http://16.178.83.181/
+
+API ENDPOINTS GET http://16.178.83.181/ - Dashboard homepage GET
+http://16.178.83.181/hotspots - Crowding hotspot data GET
+http://16.178.83.181/meta-options - Available route and stop options GET
+http://16.178.83.181/overview-stats - Dashboard overview statistics GET
+http://16.178.83.181/model-benchmarks - Model benchmark results and
+asset references GET http://16.178.83.181/hourly-profile - Hourly
+crowding and boardings profiles GET
+http://16.178.83.181/crowding-predictions - Crowding predictions GET
+http://16.178.83.181/boardings-forecast - Passenger boardings forecast
+POST http://16.178.83.181/dispatch-relief - Dispatch relief planner
+calculation
+
+ML VISUALIZATION ASSETS
+http://16.178.83.181/ml-assets/outputs_crowding/test_pr_curves.png -
+Crowding model precision-recall curve
+http://16.178.83.181/ml-assets/outputs_crowding/shap_summary_crowding.png -
+Crowding model SHAP summary plot
+
+NOTES - The GET endpoints listed above were tested through Apache and
+returned HTTP 200 OK. - The two ML visualization asset URLs were tested
+and returned HTTP 200 OK. - POST /dispatch-relief is used by the
+Dispatch Relief Planner. A successful calculation requires a
+route/stop/hour combination present in the test data. - The dashboard
+uses the same public host for its frontend and API requests.

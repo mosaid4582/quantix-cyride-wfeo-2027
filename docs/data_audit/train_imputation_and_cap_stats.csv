@@ -1,0 +1,10 @@
+column,train_missing_pct,global_train_median,nonzero_route_hour_groups,train_p99,capping_rule
+mean_scheduled_headway_minutes,0.28,30.0,310/310,730.0,capped_at_p99 (730.00)
+boardings_lag_2h,18.97,0.0,60/275,26.0,kept_uncapped
+boardings_lag_3h,25.3,0.0,58/258,27.0,kept_uncapped
+boardings_lag_24h,16.43,0.0,58/304,23.0,kept_uncapped
+boardings_lag_168h,14.57,0.0,58/304,23.0,kept_uncapped
+occupancy_lag_24h,22.38,5.0,279/304,61.67,kept_uncapped
+occupancy_lag_168h,20.57,5.0,278/304,61.67,kept_uncapped
+boardings_same_hour_mean_7d,3.15,0.1429,166/305,21.2,kept_uncapped
+boardings_same_hour_mean_28d,2.76,0.1429,232/307,20.95,kept_uncapped

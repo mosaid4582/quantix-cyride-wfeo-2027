@@ -1,0 +1,8 @@
+metric,before_raw,after_cleaned
+Total Hourly Rows (18 months),3585157.0,3585157.0
+Columns per Parquet,41.0,52.0
+Leakage audit_* / flag_* Columns,6.0,0.0
+Missing Cells in Predictors,4496608.0,0.0
+Exact Duplicate Rows,0.0,0.0
+Max Headway (min),9480.0,730.0
+Explicit Missingness Flags Added,0.0,9.0
